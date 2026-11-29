@@ -224,7 +224,7 @@ Cada pessoa marca as suas caixas quando a tarefa cumprir o critério e acrescent
 
 Fase 1: ESP32-CAM (requisitos WebServer e EEPROM)
 
-- [ ] 1.3 Firmware próprio com `/`, `/capture` e `/status`. Critério: as três páginas respondem; teste de 2 min com ≥ 95% de sucesso.
+- [x] 1.3 Firmware próprio com `/`, `/capture` e `/status`. Critério: as três páginas respondem; teste de 2 min com ≥ 95% de sucesso.
 - [ ] Passar a password do Wi-Fi para `secrets.h` (fora do repositório).
 - [ ] 1.2 Teste de estabilidade de 1 h com o firmware próprio. Critério: ≥ 95% de capturas, 0 reinícios, RSSI acima de -70 dBm, heap estável.
 - [ ] 1.4 EEPROM: guardar SSID, password, IP do broker, ID da câmara e orientação (`vflip`/`hmirror`), com um valor de controlo para detetar EEPROM vazia. Critério: configuração mantém-se em 10 cortes de alimentação.
@@ -293,3 +293,4 @@ Uma linha por avanço, a mais recente no fim.
 | --- | --- | --- | --- |
 | 2026-11-09 | Grupo | Câmara a funcionar com o exemplo CameraWebServer; rede fixada em 2,4 GHz | Ping sem stream: 0% perdas, 20 ms de média |
 | 2026-11-29 | Pessoa A | CameraWebServer em VGA, qualidade 12; orientação corrigida (`vflip=1`, `hmirror=0`), mantém-se após RST; qualidade suficiente a ~2 m com luz | Get Still com texto legível; pessoa nítida a ~2 m. Risco registado: reflexo no espelho aparece como segunda pessoa |
+| 2026-11-29 | Pessoa A | Tarefa 1.3: firmware próprio com `/`, `/capture` e `/status`; orientação e `secrets.h` | 3 páginas OK; teste de 2 min: 92/92 (100%); mediana 226 ms, máx. 12,6 s (pausas isoladas por investigar); RSSI -26 dBm |
