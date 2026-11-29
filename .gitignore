@@ -1,0 +1,32 @@
+# Segredos (passwords do Wi-Fi e do MQTT)
+secrets.h
+.env
+
+# Imagens de teste com pessoas (RGPD): nunca vão para o repositório
+vision/dados/
+*.jpg
+*.jpeg
+*.png
+!docs/**/*.png
+
+# Logs e resultados brutos dos testes
+tools/*.csv
+
+# Base de dados local
+*.db
+*.sqlite
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Modelos descarregados pelo Ultralytics
+*.pt
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
