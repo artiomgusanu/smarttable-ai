@@ -8,6 +8,9 @@ vision/dados/
 *.jpeg
 *.png
 !docs/**/*.png
+*.mp4
+*.avi
+*.mov
 
 # Logs e resultados brutos dos testes
 tools/*.csv
