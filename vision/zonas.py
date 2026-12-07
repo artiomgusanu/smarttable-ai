@@ -1,21 +1,25 @@
-"""Marcar a zona da mesa e as zonas a ignorar (Fase 4).
+"""Marcar as zonas das mesas e as zonas a ignorar (Fase 4).
 
 Tira uma captura à câmara (só em memória, não grava a imagem) e deixa clicar
 nos cantos dos polígonos. Grava apenas coordenadas em vision/zonas.json.
 
 Uso:
-  python zonas.py <IP_DA_CAMARA>
-  python zonas.py --imagem <ficheiro.jpg>
+  python zonas.py <IP_DA_CAMARA> [--escala 2]
+  python zonas.py --imagem <ficheiro.jpg> [--escala 2]
 
 Teclas:
   clique esquerdo  acrescenta um ponto ao polígono atual
-  N                fecha o polígono atual e começa o seguinte
-  R                apaga o polígono atual
+  M                fecha o polígono atual como MESA (ID automático: 1, 2, 3...)
+  I                fecha o polígono atual como zona a IGNORAR
+  R                apaga o polígono atual (o que está a meio)
+  Z                desfaz o último polígono fechado
   S                grava zonas.json e sai
   Q                sai sem gravar
 
-O primeiro polígono é a MESA (verde). Os seguintes são zonas a IGNORAR
-(cinzento): espelhos, vidros, cartazes, onde o YOLO vê pessoas que não existem.
+Mesas a verde, com o ID no centro. Zonas a ignorar a cinzento: espelhos,
+vidros, cartazes, onde o YOLO vê pessoas que não existem.
+Não marcar uma mesa como zona a ignorar: as pessoas sentadas nela seriam
+descartadas, e também as das mesas vizinhas cujos pés caiam lá dentro.
 
 """
 import argparse
@@ -28,6 +32,10 @@ import cv2
 import numpy as np
 
 FICHEIRO = Path(__file__).with_name("zonas.json")
+
+VERDE = (0, 255, 0)
+CINZENTO = (160, 160, 160)
+AMARELO = (0, 255, 255)
 
 
 def obter_imagem(args):
@@ -42,69 +50,98 @@ def obter_imagem(args):
     return img
 
 
-def desenhar(base, fechados, atual):
+def centro(poly):
+    pts = np.array(poly, np.float32)
+    return int(pts[:, 0].mean()), int(pts[:, 1].mean())
+
+
+def desenhar(base, mesas, ignorar, atual, escala):
+    """Desenha tudo em coordenadas da imagem e depois amplia para o ecrã."""
     vista = base.copy()
-    for i, poly in enumerate(fechados):
-        cor = (0, 255, 0) if i == 0 else (160, 160, 160)
-        cv2.polylines(vista, [np.array(poly, np.int32)], True, cor, 2)
+    for m in mesas:
+        cv2.polylines(vista, [np.array(m["poligono"], np.int32)], True, VERDE, 2)
+        cx, cy = centro(m["poligono"])
+        cv2.putText(vista, str(m["id"]), (cx - 6, cy + 6),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, VERDE, 2)
+    for poly in ignorar:
+        cv2.polylines(vista, [np.array(poly, np.int32)], True, CINZENTO, 1)
     for p in atual:
-        cv2.circle(vista, tuple(p), 4, (0, 255, 255), -1)
+        cv2.circle(vista, tuple(p), 3, AMARELO, -1)
     if len(atual) > 1:
-        cv2.polylines(vista, [np.array(atual, np.int32)], False, (0, 255, 255), 2)
-    texto = "MESA" if not fechados else f"IGNORAR {len(fechados)}"
-    cv2.putText(vista, f"A marcar: {texto}  (N fecha, S grava, Q sai)",
-                (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+        cv2.polylines(vista, [np.array(atual, np.int32)], False, AMARELO, 1)
+    if escala != 1:
+        vista = cv2.resize(vista, None, fx=escala, fy=escala,
+                           interpolation=cv2.INTER_LINEAR)
+    cv2.putText(vista, f"Mesas: {len(mesas)}  Ignorar: {len(ignorar)}   "
+                "M mesa | I ignorar | Z desfaz | S grava | Q sai",
+                (10, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.55, AMARELO, 2)
     return vista
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Marcar zonas da mesa")
+    parser = argparse.ArgumentParser(description="Marcar zonas das mesas")
     parser.add_argument("ip", nargs="?", help="IP da ESP32-CAM")
     parser.add_argument("--imagem", help="usar uma imagem em vez da câmara")
+    parser.add_argument("--escala", type=float, default=1.0,
+                        help="ampliar a janela (ex.: 2) para clicar com mais precisão")
     args = parser.parse_args()
     if not args.ip and not args.imagem:
         parser.error("indica o IP da câmara ou --imagem")
 
     base = obter_imagem(args)
     altura, largura = base.shape[:2]
+    escala = max(args.escala, 0.5)
 
-    fechados = []   # [mesa, ignorar1, ignorar2, ...]
+    mesas = []        # [{"id": 1, "poligono": [[x, y], ...]}, ...]
+    ignorar = []      # [[[x, y], ...], ...]
+    historico = []    # ordem dos polígonos fechados, para o Z
     atual = []
 
     def clique(evento, x, y, *_):
         if evento == cv2.EVENT_LBUTTONDOWN:
-            atual.append([x, y])
+            atual.append([int(x / escala), int(y / escala)])
 
     janela = "Zonas SmartTable"
     cv2.namedWindow(janela)
     cv2.setMouseCallback(janela, clique)
 
     while True:
-        cv2.imshow(janela, desenhar(base, fechados, atual))
+        cv2.imshow(janela, desenhar(base, mesas, ignorar, atual, escala))
         tecla = cv2.waitKey(30) & 0xFF
 
-        if tecla == ord("n"):
+        if tecla in (ord("m"), ord("i")):
             if len(atual) < 3:
                 print("Um polígono precisa de pelo menos 3 pontos.")
+                continue
+            if tecla == ord("m"):
+                novo_id = max((m["id"] for m in mesas), default=0) + 1
+                mesas.append({"id": novo_id, "poligono": atual.copy()})
+                historico.append("mesa")
+                print(f"Mesa {novo_id} marcada.")
             else:
-                fechados.append(atual.copy())
-                atual.clear()
+                ignorar.append(atual.copy())
+                historico.append("ignorar")
+                print("Zona a ignorar marcada.")
+            atual.clear()
         elif tecla == ord("r"):
             atual.clear()
+        elif tecla == ord("z"):
+            if historico:
+                ultimo = historico.pop()
+                (mesas if ultimo == "mesa" else ignorar).pop()
+                print(f"Desfeito: última {'mesa' if ultimo == 'mesa' else 'zona a ignorar'}.")
         elif tecla == ord("s"):
-            if len(atual) >= 3:          # fecha o polígono que estava a meio
-                fechados.append(atual.copy())
-            if not fechados:
-                print("Falta marcar a mesa.")
+            if atual:
+                print("Há um polígono a meio: fecha-o com M ou I, ou apaga-o com R.")
                 continue
-            zonas = {
-                "largura": largura,
-                "altura": altura,
-                "mesa": fechados[0],
-                "ignorar": fechados[1:],
-            }
+            if not mesas:
+                print("Falta marcar pelo menos uma mesa.")
+                continue
+            zonas = {"largura": largura, "altura": altura,
+                     "mesas": mesas, "ignorar": ignorar}
             FICHEIRO.write_text(json.dumps(zonas, indent=2), encoding="utf-8")
-            print(f"Gravado em {FICHEIRO} (1 mesa, {len(fechados) - 1} zonas a ignorar)")
+            print(f"Gravado em {FICHEIRO} ({len(mesas)} mesas, "
+                  f"{len(ignorar)} zonas a ignorar)")
             break
         elif tecla == ord("q"):
             print("Saí sem gravar.")
