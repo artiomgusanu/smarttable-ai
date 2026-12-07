@@ -62,7 +62,7 @@ O ESP32-CAM concentra os quatro requisitos obrigatórios da cadeira.
 3. SQLite em vez de servidor de base de dados.
 4. FastAPI apenas para histórico e configuração.
 5. Sem tracking na primeira versão: contar pessoas por zona com suavização temporal; ByteTrack só se for preciso distinguir funcionários.
-6. Uma câmara cobre realisticamente 1–2 mesas; o protótipo começa com uma.
+6. Uma câmara cobre realisticamente 1–2 mesas; o protótipo começa com uma. Atualização (2026-12-07): a visão passa a suportar várias mesas por câmara, cada uma com ID e histerese própria; o critério de acerto continua a ser medido numa mesa.
 
 ## Hardware necessário
 
@@ -141,7 +141,7 @@ Cada fase termina com um resultado verificável; só se avança quando o critér
 | Item | Estado |
 | --- | --- |
 | Fase atual | 1: ESP32-CAM. Próxima: Tarefa 1.3 (firmware próprio). Tarefa 1.2 (estabilidade, 1 h) adiada, a fazer já com o firmware próprio |
-| Decisões aprovadas | Imagens por HTTP, MQTT para eventos, SQLite, sem tracking inicial, uma mesa, botão físico para o primeiro atendimento, rede do projeto: hotspot fixo em 2,4 GHz, sem stream MJPEG contínuo (satura o ESP32), orientação da câmara `vflip=1`, `hmirror=0` (na posição de teste) |
+| Decisões aprovadas | Imagens por HTTP, MQTT para eventos, SQLite, sem tracking inicial, uma mesa, botão físico para o primeiro atendimento, rede do projeto: hotspot fixo em 2,4 GHz, sem stream MJPEG contínuo (satura o ESP32), orientação da câmara `vflip=1`, `hmirror=0` (na posição de teste); **várias mesas por câmara na visão** (2026-12-07), com o critério de acerto medido numa mesa |
 | Tarefas concluídas | Placa programada com o exemplo CameraWebServer; PSRAM confirmada (captura UXGA); teste de rede aprovado sem stream: 0% perdas, média 20 ms, máximo 157 ms. Com stream: 4% perdas, média 290 ms. Orientação corrigida no código e confirmada após RST; qualidade VGA suficiente a ~2 m com luz |
 | Pendente | Data exata de entrega; tipo da segunda placa ESP32 |
 | Riscos novos | Reflexos em espelhos e vidros são detetados como pessoas: evitar no enquadramento e testar que a zona da mesa os exclui |
@@ -294,3 +294,4 @@ Uma linha por avanço, a mais recente no fim.
 | 2026-11-09 | Grupo | Câmara a funcionar com o exemplo CameraWebServer; rede fixada em 2,4 GHz | Ping sem stream: 0% perdas, 20 ms de média |
 | 2026-11-29 | Pessoa A | CameraWebServer em VGA, qualidade 12; orientação corrigida (`vflip=1`, `hmirror=0`), mantém-se após RST; qualidade suficiente a ~2 m com luz | Get Still com texto legível; pessoa nítida a ~2 m. Risco registado: reflexo no espelho aparece como segunda pessoa |
 | 2026-11-29 | Pessoa A | Tarefa 1.3: firmware próprio com `/`, `/capture` e `/status`; orientação e `secrets.h` | 3 páginas OK; teste de 2 min: 92/92 (100%); mediana 226 ms, máx. 12,6 s (pausas isoladas por investigar); RSSI -26 dBm |
+| 2026-12-07 | Pessoas A e C | Visão com várias mesas: IDs no `zonas.json`, histerese por mesa, atribuição pela base da caixa | Teste qualitativo com 2 mesas: 4/4 situações corretas (1–3 pessoas, mesas coladas, pessoa meio tapada) |

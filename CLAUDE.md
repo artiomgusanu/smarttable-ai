@@ -58,7 +58,7 @@ Depois de cada tarefa, espera pelos resultados do utilizador antes de avançar.
 
 ## Decisões aprovadas (não alterar sem justificar)
 
-- Uma mesa no protótipo; uma câmara.
+- Uma câmara. A visão suporta várias mesas (IDs no `vision/zonas.json`, tópicos `smarttable/mesa/{id}/…`); o critério de acerto (≥ 90%) mede-se numa mesa.
 - Imagens por captura HTTP periódica (`GET /capture`, 1–2 por segundo). **Sem stream MJPEG contínuo**: foi testado e satura o ESP32 (4% de perdas, 290 ms de média).
 - MQTT (broker Mosquitto no PC) para eventos e estados. **Nunca transportar imagens por MQTT.**
 - Visão: YOLO nano pré-treinado (Ultralytics), só a classe pessoa. Não treinar modelos. Não é um LLM.
