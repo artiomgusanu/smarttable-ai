@@ -5,7 +5,7 @@
 #include "esp_camera.h"
 #include <WiFi.h>
 #include <WebServer.h>
-#include "secrets.h"   // copiar secrets.example.h para secrets.h
+#include "config.h"    // configuração na EEPROM (usa o secrets.h para os valores por defeito)
 
 WebServer server(80);
 unsigned long ultimaTelemetria = 0;
@@ -35,8 +35,8 @@ bool iniciarCamera() {
 
   // Orientação confirmada em 2026-11-29 (teste com texto)
   sensor_t* s = esp_camera_sensor_get();
-  s->set_vflip(s, 0);
-  s->set_hmirror(s, 1);
+  s->set_vflip(s, cfg.vflip);       // orientação guardada na EEPROM
+  s->set_hmirror(s, cfg.hmirror);
 
   return true;
 }
@@ -54,7 +54,8 @@ void handleCapture() {
 }
 
 void handleStatus() {
-  String json = "{\"uptime_s\":" + String(millis() / 1000) +
+  String json = "{\"cam_id\":"  + String(cfg.camId) +
+                ",\"uptime_s\":" + String(millis() / 1000) +
                 ",\"rssi\":"     + String(WiFi.RSSI()) +
                 ",\"heap\":"     + String(ESP.getFreeHeap()) +
                 ",\"psram\":"    + String(ESP.getFreePsram()) + "}";
@@ -65,6 +66,9 @@ void setup() {
   Serial.begin(115200);
   delay(500);
 
+  configCarregar();      // lê a EEPROM (ou grava os valores por defeito na 1.ª vez)
+  configMostrar();
+
   if (!iniciarCamera()) {
     delay(5000);
     ESP.restart();
@@ -72,13 +76,19 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  Serial.print("A ligar ao Wi-Fi");
-  while (WiFi.status() != WL_CONNECTED) {
+  WiFi.begin(cfg.ssid, cfg.pass);
+  Serial.printf("A ligar ao Wi-Fi \"%s\"", cfg.ssid);
+  unsigned long t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 30000) {   // máximo 30 s
     delay(500);
     Serial.print(".");
   }
-  Serial.printf("\nLigado. IP: %s\n", WiFi.localIP().toString().c_str());
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.printf("\nLigado. IP: %s\n", WiFi.localIP().toString().c_str());
+  } else {
+    // Não bloqueia: os comandos série continuam a funcionar para corrigir a rede
+    Serial.println("\nSem Wi-Fi ao fim de 30 s. Corrige com: set ssid ... | set pass ... | save | reset");
+  }
 
   server.on("/", []() {
     server.send(200, "text/plain", "SmartTable CAM\n/capture -> foto\n/status  -> estado");
@@ -89,6 +99,7 @@ void setup() {
 }
 
 void loop() {
+  configComandoSerie();   // show | set | save | reset | defaults
   server.handleClient();
 
   if (millis() - ultimaTelemetria > 30000) {
