@@ -47,5 +47,5 @@ Valores possíveis de `tipo` de alerta: `sem_atendimento`, `camara_offline`.
 | --- | --- |
 | `GET /` | Texto com a lista de endereços |
 | `GET /capture` | Imagem JPEG 640x480 tirada no momento |
-| `GET /status` | `{"uptime_s":42,"rssi":-55,"heap":180000,"psram":4000000}` |
+| `GET /status` | `{"cam_id":1,"uptime_s":42,"rssi":-55,"heap":180000,"psram":4000000}` |
 | `GET /config` | Página de configuração (Tarefa 1.5, por fazer) |
