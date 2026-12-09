@@ -57,3 +57,15 @@ Valores possíveis de `tipo` de alerta (com o campo `cam`, o ID da câmara):
 | `GET /capture` | Imagem JPEG 640x480 tirada no momento |
 | `GET /status` | `{"cam_id":1,"uptime_s":42,"rssi":-55,"heap":180000,"psram":4000000}` |
 | `GET /config` | Página de configuração (Tarefa 1.5, por fazer) |
+
+## HTTP do histórico (backend, Pessoa B)
+
+API só de leitura no PC, porta **8000** (`http://<IP_DO_PC>:8000`), com CORS aberto para o dashboard. Detalhes e erros em `backend/README.md`; documentação interativa em `/docs`.
+
+| Pedido | Resposta |
+| --- | --- |
+| `GET /mesas` | `[{"mesa":1,"estado":"ocupada","desde":1731770000}]` |
+| `GET /eventos?mesa=1&limite=50` | `[{"id":5,"ts":1731770600,"tipo":"estado","mesa":1,"cam":null,"valor":"livre"}]` (`tipo`: `estado` ou `alerta`; nos alertas vem `cam` e `valor` é `camara_offline`/`camara_online`) |
+| `GET /mesas/{id}/ocupacoes?limite=50` | `[{"inicio":1731770000,"fim":1731770600,"duracao_s":600}]` (período em curso: `"fim": null`) |
+
+O estado em tempo real continua a vir por MQTT (`smarttable/mesa/{id}/estado`); a API serve para o histórico e as durações.

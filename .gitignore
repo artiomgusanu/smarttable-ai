@@ -17,6 +17,8 @@ tools/*.csv
 
 # Base de dados local
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 
 # Python
