@@ -81,3 +81,79 @@ mosquitto_pub -h 127.0.0.1 -u smarttable -P <password> -t smarttable/mesa/1/ocup
 - **IP do PC:** o hotspot pode dar outro IP ao PC de um dia para o outro (ver com `ipconfig`, adaptador Wi-Fi). Se mudar, atualizar o broker na câmara (`set broker <IP>`, `save`, `reset` pela série).
 - **VPN:** com uma VPN ativa (ex.: NordVPN) os outros dispositivos podem não conseguir chegar ao PC. Desligar a VPN, ou permitir o tráfego da rede local, durante os testes.
 - **Telemóvel não liga mas o PC sim:** confirmar que o broker não está a correr como serviço (`Get-Service mosquitto` deve dizer `Stopped`) e que as regras da firewall existem.
+
+## Regras (Fase 5)
+
+Estados da mesa: **livre** e **ocupada** (sem atendimento, decisão de 2026-12-09). Mensagens em `docs/interfaces.md`.
+
+| Ficheiro | O que faz |
+| --- | --- |
+| `regras_logica.py` | Só a lógica, sem MQTT: recebe uma mensagem e devolve o que publicar |
+| `regras.py` | Liga a lógica ao broker: subscreve, publica e reconecta sozinho |
+| `tests/test_regras.py` | Testes da lógica, sem broker |
+
+| Entrada | Regra | Saída |
+| --- | --- | --- |
+| `smarttable/mesa/{id}/ocupacao` com `ocupada` diferente do estado atual (ou a primeira dessa mesa) | A mesa muda de estado | `smarttable/mesa/{id}/estado` com retain |
+| `smarttable/mesa/{id}/ocupacao` com o mesmo estado | Nada muda (o `desde` mantém-se) | Nada |
+| Nenhum heartbeat em `smarttable/cam/{id}/status` durante 30 s (ou desde o arranque) | Câmara em baixo | Alerta `camara_offline`, uma só vez |
+| Heartbeat depois de `camara_offline` | Câmara voltou | Alerta `camara_online` |
+| JSON malformado, campos em falta ou de tipo errado, ID inválido | Mensagem ignorada, estado intacto | Linha `IGNORADA` no log |
+| Reconexão ao broker | O broker pode ter perdido os retain | Republica o estado de todas as mesas |
+
+### Instalar (uma vez)
+
+```
+cd backend
+python -m venv .venv
+.venv\Scripts\activate.bat
+pip install -r requirements.txt
+```
+
+### Correr
+
+Com o broker já a correr e o `.venv` ativo:
+
+```
+cd backend
+python regras.py
+```
+
+Opções: `--cam-offline 30` (segundos sem heartbeat até ao alerta) e `--camaras 1` (IDs das câmaras a vigiar, separados por vírgulas). Ctrl+C para sair.
+
+### Testar
+
+Testes da lógica (não precisam do broker):
+
+```
+cd backend
+python -m unittest discover -s tests -v
+```
+
+Teste com o broker e mensagens falsas (cmd, com `regras.py` a correr). Numa consola, ver o que as regras publicam:
+
+```
+cd "C:\Program Files\mosquitto"
+mosquitto_sub -u smarttable -P <password> -t "smarttable/mesa/+/estado" -t smarttable/alertas -v
+```
+
+Noutra, fazer de visão e de câmara:
+
+```
+cd "C:\Program Files\mosquitto"
+mosquitto_pub -u smarttable -P <password> -t smarttable/mesa/1/ocupacao -m "{\"ts\":1731770000,\"pessoas\":2,\"ocupada\":true}"
+mosquitto_pub -u smarttable -P <password> -t smarttable/mesa/1/ocupacao -m "{\"ts\":1731770600,\"pessoas\":0,\"ocupada\":false}"
+mosquitto_pub -u smarttable -P <password> -t smarttable/cam/1/status -m "{\"uptime_s\":10,\"rssi\":-50,\"heap\":180000}"
+```
+
+| # | Cenário | Esperado |
+| --- | --- | --- |
+| 1 | Arrancar as regras sem câmara e esperar 30 s | `camara_offline` com `"cam":1`, só uma vez |
+| 2 | Enviar um heartbeat | `camara_online` |
+| 3 | Mesa 1 ocupada | `estado` `ocupada` com `desde` igual ao `ts` |
+| 4 | Mesa 1 ocupada outra vez (outro número de pessoas) | Nada publicado |
+| 5 | Mesa 2 ocupada | `estado` da mesa 2; a mesa 1 não muda |
+| 6 | JSON malformado ou `ts` inválido | `IGNORADA` no log; nada publicado |
+| 7 | Mesa 1 livre | `estado` `livre` |
+| 8 | Novo `mosquitto_sub` ao `estado` | Recebe logo o estado das duas mesas (retain) |
+| 9 | Reiniciar o broker | As regras religam sozinhas e republicam o estado das mesas |

@@ -15,10 +15,15 @@ Contrato entre a câmara, a visão, as regras e o dashboard. **Proposta inicial,
 | Tópico | Publica | Consome | Frequência | Mensagem |
 | --- | --- | --- | --- | --- |
 | `smarttable/cam/1/status` | Firmware da câmara (A + B) | Regras (B), dashboard (A) | A cada 10 s | `{"uptime_s":120,"rssi":-55,"heap":180000}` |
-| `smarttable/mesa/{id}/atendido` | Botão (B) | Regras (B) | Em cada toque | `{"ts":1731770000}` |
 | `smarttable/mesa/{id}/ocupacao` | Visão (C) | Regras (B) | Quando o estado dessa mesa muda | `{"ts":1731770000,"pessoas":2,"ocupada":true}` |
-| `smarttable/mesa/{id}/estado` | Regras (B) | Dashboard (A) | Quando o estado dessa mesa muda | `{"ts":1731770000,"estado":"a_espera","desde":1731769700}` |
-| `smarttable/alertas` | Regras (B) | Dashboard (A) | Quando ocorre | `{"ts":1731770000,"mesa":1,"tipo":"sem_atendimento"}` |
+| `smarttable/mesa/{id}/estado` | Regras (B) | Dashboard (A) | Quando o estado dessa mesa muda; **com retain** | `{"ts":1731770000,"estado":"ocupada","desde":1731770000}` |
+| `smarttable/alertas` | Regras (B) | Dashboard (A) | Quando ocorre | `{"ts":1731770030,"tipo":"camara_offline","cam":1}` |
+
+Sem atendimento (decisão de 2026-12-09): o botão "atendido" e o tópico `smarttable/mesa/{id}/atendido` foram retirados.
+
+**Retain no estado:** o broker guarda a última mensagem de cada `smarttable/mesa/{id}/estado` e entrega-a logo a quem subscreve. O dashboard, ao abrir ou recarregar, recebe o estado atual de todas as mesas sem esperar pela próxima mudança. Se o broker reiniciar, as regras voltam a publicar os estados quando religam.
+
+`desde` é o instante em que a mesa entrou no estado atual: o tempo de ocupação é `agora - desde`.
 
 ## Ficheiro de zonas (`vision/zonas.json`)
 
@@ -37,9 +42,12 @@ Criado com `vision/zonas.py`. Só coordenadas, em píxeis da imagem da câmara:
 
 O `ocupacao.py` ainda aceita o formato antigo de uma mesa (`"mesa": [...]`), lido como mesa 1.
 
-Valores possíveis de `estado`: `livre`, `a_espera`, `atendida`.
+Valores possíveis de `estado`: `livre`, `ocupada`.
 
-Valores possíveis de `tipo` de alerta: `sem_atendimento`, `camara_offline`.
+Valores possíveis de `tipo` de alerta (com o campo `cam`, o ID da câmara):
+
+- `camara_offline`: a câmara não envia heartbeat há 30 s (ou nunca chegou a ligar desde que as regras arrancaram). Enviado uma vez.
+- `camara_online`: a câmara voltou a enviar heartbeat depois de um `camara_offline`.
 
 ## HTTP da câmara
 
