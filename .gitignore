@@ -33,3 +33,6 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Passwords do broker Mosquitto (Pessoa B)
+backend/mosquitto/passwd

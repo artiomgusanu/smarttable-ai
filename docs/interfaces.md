@@ -8,7 +8,7 @@ Contrato entre a câmara, a visão, as regras e o dashboard. **Proposta inicial,
 - Tempos em segundos desde 1970 (Unix), no campo `ts`.
 - Identificadores: câmara `1`; mesas `1`, `2`, `3`… conforme o `vision/zonas.json` (decisão de 2026-12-07: várias mesas por câmara).
 - Nos tópicos, `{id}` é o número da mesa: `smarttable/mesa/{id}/ocupacao`, etc.
-- Broker: Mosquitto no PC, porta 1883 (dispositivos) e porta WebSockets para o dashboard (a definir pela Pessoa B), com utilizador e password.
+- Broker: Mosquitto no PC, porta 1883 (dispositivos) e porta 9001 por WebSockets (dashboard). Sem acesso anónimo: utilizador `smarttable`, password partilhada em privado (nunca no repositório). Configuração e instruções em `backend/README.md`.
 
 ## Tópicos MQTT
 
