@@ -109,7 +109,7 @@ Cada fase termina com um resultado verificável; só se avança quando o critér
 | 2. Comunicação | Mosquitto no PC, heartbeat MQTT e script Python que lê `/capture` | Heartbeat a cada 10 s; pelo menos 95% das capturas a 1/s durante 10 min; reconexão em menos de 30 s após desligar o router | Logs do `mosquitto_sub` + contagem do script |
 | 3. Visão offline | Script que deteta pessoas em imagens gravadas da mesa | Pelo menos 90% de deteções corretas num conjunto de imagens rotuladas pelo grupo | Tabela de resultados |
 | 4. Ocupação | Zona da mesa + máquina de estados com histerese | Pelo menos 90% de acerto nos cenários encenados; mudança em 10 s ou menos; sem oscilações | Tabela de cenários |
-| 5. Regras | Eventos ocupada, livre, à espera e sem atendimento publicados por MQTT | Cada regra dispara no cenário encenado e não dispara fora dele | Lista de testes com resultado |
+| 5. Regras | Estado da mesa (livre, ocupada) e alerta de câmara offline publicados por MQTT | Cada regra dispara no cenário encenado e não dispara fora dele | Lista de testes com resultado |
 | 6. Backend | FastAPI + SQLite que guarda eventos e devolve histórico | Eventos persistem após reinício; nenhuma imagem gravada em disco | Testes à API |
 | 7. Dashboard | Página para tablet com mesas, estados e alertas | Atualiza em 2 s ou menos; legível no tablet | Demonstração gravada |
 | 8. Integração | Sistema completo ponta a ponta | 1 h contínua; recupera sozinho de falha da câmara e do broker | Relatório de testes |
@@ -120,7 +120,7 @@ Cada fase termina com um resultado verificável; só se avança quando o critér
 - [x] Confirmar se o tema foi submetido e aceite
 - [ ] Saber a data de entrega e como o trabalho é avaliado (entrega no último dia; data exata por confirmar)
 - [x] Aprovar (ou alterar) as decisões propostas na arquitetura
-- [x] Escolher entre botão físico e deteção de funcionários pela farda: botão físico
+- [x] Escolher entre botão físico e deteção de funcionários pela farda: botão físico. **Revisto a 2026-12-09: o atendimento foi retirado do projeto** (sem botão e sem estados de atendimento)
 - [x] Confirmar o tipo da segunda placa ESP32: não há segunda placa; o projeto usa só a ESP32-CAM
 
 ## Critérios de sucesso
@@ -141,9 +141,9 @@ Cada fase termina com um resultado verificável; só se avança quando o critér
 | Item | Estado |
 | --- | --- |
 | Fase atual | 1: ESP32-CAM. Próxima: Tarefa 1.3 (firmware próprio). Tarefa 1.2 (estabilidade, 1 h) adiada, a fazer já com o firmware próprio |
-| Decisões aprovadas | Imagens por HTTP, MQTT para eventos, SQLite, sem tracking inicial, uma mesa, botão físico para o primeiro atendimento, rede do projeto: hotspot fixo em 2,4 GHz, sem stream MJPEG contínuo (satura o ESP32), orientação da câmara `vflip=1`, `hmirror=0` (na posição de teste); **várias mesas por câmara na visão** (2026-12-07), com o critério de acerto medido numa mesa |
+| Decisões aprovadas | Imagens por HTTP, MQTT para eventos, SQLite, sem tracking inicial, uma mesa, **sem atendimento** (2026-12-09: sem botão; estados da mesa só livre e ocupada; estado publicado com retain), rede do projeto: hotspot fixo em 2,4 GHz, sem stream MJPEG contínuo (satura o ESP32), orientação da câmara `vflip=1`, `hmirror=0` (na posição de teste); **várias mesas por câmara na visão** (2026-12-07), com o critério de acerto medido numa mesa |
 | Tarefas concluídas | Placa programada com o exemplo CameraWebServer; PSRAM confirmada (captura UXGA); teste de rede aprovado sem stream: 0% perdas, média 20 ms, máximo 157 ms. Com stream: 4% perdas, média 290 ms. Orientação corrigida no código e confirmada após RST; qualidade VGA suficiente a ~2 m com luz |
-| Pendente | Data exata de entrega; pino da ESP32-CAM para o botão "atendido" (a combinar entre A e B) |
+| Pendente | Data exata de entrega |
 | Riscos novos | Reflexos em espelhos e vidros são detetados como pessoas: evitar no enquadramento e testar que a zona da mesa os exclui. O hotspot pode dar outro IP ao PC: confirmar o IP do broker na câmara em cada sessão. Password do broker simples (protótipo): a proteção depende da password do hotspot e da firewall só para a rede local |
 
 ## Divisão do trabalho
@@ -153,7 +153,7 @@ Cada pessoa é dona de uma camada do sistema, do início ao fim; as três trabal
 | | Pessoa A: Câmara e interface | Pessoa B: Comunicação e lógica | Pessoa C: Visão |
 | --- | --- | --- | --- |
 | Requisitos da cadeira | WebServer, EEPROM | MQTT | (apoia Wi-Fi nos testes) |
-| Fases | 1 (estabilidade, firmware, EEPROM, página de configuração) e 7 (dashboard) | 2 (broker, MQTT no ESP32, botão "atendido"), 5 (regras) e 6 (backend) | 3 (imagens de teste, YOLO) e 4 (zonas, ocupação, histerese) |
+| Fases | 1 (estabilidade, firmware, EEPROM, página de configuração) e 7 (dashboard) | 2 (broker, MQTT no ESP32), 5 (regras) e 6 (backend) | 3 (imagens de teste, YOLO) e 4 (zonas, ocupação, histerese) |
 | Entregáveis | `firmware/` (base, EEPROM, `/config`) e `dashboard/` | Broker configurado, código MQTT no firmware, `backend/` | `vision/` e conjunto de teste com resultados |
 | Critérios de sucesso | Configuração persiste; câmara 1 h estável; dashboard atualiza em ≤ 2 s | Heartbeat a cada 10 s; regras disparam nos cenários; eventos persistem | ≥ 90% de acerto na ocupação; mudança em ≤ 10 s |
 
@@ -166,10 +166,9 @@ São o "contrato" entre as partes: com elas definidas, cada pessoa trabalha sem 
 | Interface | Quem publica | Quem consome | Exemplo de mensagem |
 | --- | --- | --- | --- |
 | `smarttable/cam/1/status` | A + B (firmware) | B, A (dashboard) | `{"uptime_s":120,"rssi":-55}` |
-| `smarttable/mesa/1/atendido` | B (botão) | B (regras) | `{"ts":1731770000}` |
 | `smarttable/mesa/1/ocupacao` | C (visão) | B (regras) | `{"pessoas":2,"ocupada":true}` |
-| `smarttable/mesa/1/estado` | B (regras) | A (dashboard) | `{"estado":"a_espera","desde":1731770000}` |
-| `smarttable/alertas` | B (regras) | A (dashboard) | `{"mesa":1,"tipo":"sem_atendimento"}` |
+| `smarttable/mesa/1/estado` | B (regras) | A (dashboard) | `{"estado":"ocupada","desde":1731770000}` |
+| `smarttable/alertas` | B (regras) | A (dashboard) | `{"tipo":"camara_offline","cam":1}` |
 | `GET /capture` | A (firmware) | C (visão) | Imagem JPEG 640x480 |
 
 ### Hardware: uma placa
@@ -177,7 +176,7 @@ São o "contrato" entre as partes: com elas definidas, cada pessoa trabalha sem 
 O grupo trabalha só com uma ESP32-CAM (confirmado a 2026-12-09; não há segunda placa).
 
 - A Pessoa A é responsável pela placa e pelo firmware.
-- O MQTT (Pessoa B) e o botão "atendido" entram no mesmo firmware, por Pull Request. O botão fica num pino livre da ESP32-CAM, a escolher entre A e B com a placa à frente (há poucos pinos livres e alguns afetam o arranque).
+- O MQTT (Pessoa B) entra no mesmo firmware, por Pull Request.
 - A Pessoa C usa a mesma câmara, pelo `/capture`.
 
 ## GitHub
@@ -245,11 +244,11 @@ Fase 2: MQTT (requisito MQTT)
 - [x] Configurar autenticação (utilizador e password) e o listener de WebSockets para o dashboard.
 - [x] Abrir as portas do Mosquitto na firewall do Windows e confirmar acesso a partir de outro dispositivo do hotspot.
 - [ ] MQTT no firmware da câmara (PubSubClient), num ramo próprio: heartbeat a cada 10 s em `smarttable/cam/1/status` e reconexão automática. Entra no firmware da A por Pull Request. Critério: heartbeat chega; reconecta em menos de 30 s após reiniciar o broker.
-- [ ] Botão "atendido" num pino livre da ESP32-CAM (a combinar com a Pessoa A; não há segunda placa): publica em `smarttable/mesa/1/atendido`, com proteção contra ressaltos. Critério: um toque gera exatamente uma mensagem.
+- ~~Botão "atendido"~~: retirado a 2026-12-09 (sem atendimento no projeto).
 
 Fase 5: Regras
 
-- [ ] Programa em Python (paho-mqtt) com a máquina de estados da mesa: livre, ocupada à espera, atendida, livre. Alerta "sem atendimento" após X minutos.
+- [ ] Programa em Python (paho-mqtt) com o estado de cada mesa (livre, ocupada, publicado com retain) e o alerta `camara_offline`/`camara_online` (30 s sem heartbeat). Ver `backend/README.md`.
 - [ ] Testar as regras com mensagens falsas enviadas por `mosquitto_pub`, sem depender da visão. Critério: cada regra dispara no cenário certo e não dispara fora dele.
 
 Fase 6: Backend
