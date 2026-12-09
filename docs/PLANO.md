@@ -121,7 +121,7 @@ Cada fase termina com um resultado verificável; só se avança quando o critér
 - [ ] Saber a data de entrega e como o trabalho é avaliado (entrega no último dia; data exata por confirmar)
 - [x] Aprovar (ou alterar) as decisões propostas na arquitetura
 - [x] Escolher entre botão físico e deteção de funcionários pela farda: botão físico
-- [ ] Confirmar o tipo da segunda placa ESP32
+- [x] Confirmar o tipo da segunda placa ESP32: não há segunda placa; o projeto usa só a ESP32-CAM
 
 ## Critérios de sucesso
 
@@ -143,8 +143,8 @@ Cada fase termina com um resultado verificável; só se avança quando o critér
 | Fase atual | 1: ESP32-CAM. Próxima: Tarefa 1.3 (firmware próprio). Tarefa 1.2 (estabilidade, 1 h) adiada, a fazer já com o firmware próprio |
 | Decisões aprovadas | Imagens por HTTP, MQTT para eventos, SQLite, sem tracking inicial, uma mesa, botão físico para o primeiro atendimento, rede do projeto: hotspot fixo em 2,4 GHz, sem stream MJPEG contínuo (satura o ESP32), orientação da câmara `vflip=1`, `hmirror=0` (na posição de teste); **várias mesas por câmara na visão** (2026-12-07), com o critério de acerto medido numa mesa |
 | Tarefas concluídas | Placa programada com o exemplo CameraWebServer; PSRAM confirmada (captura UXGA); teste de rede aprovado sem stream: 0% perdas, média 20 ms, máximo 157 ms. Com stream: 4% perdas, média 290 ms. Orientação corrigida no código e confirmada após RST; qualidade VGA suficiente a ~2 m com luz |
-| Pendente | Data exata de entrega; tipo da segunda placa ESP32 |
-| Riscos novos | Reflexos em espelhos e vidros são detetados como pessoas: evitar no enquadramento e testar que a zona da mesa os exclui |
+| Pendente | Data exata de entrega; pino da ESP32-CAM para o botão "atendido" (a combinar entre A e B) |
+| Riscos novos | Reflexos em espelhos e vidros são detetados como pessoas: evitar no enquadramento e testar que a zona da mesa os exclui. O hotspot pode dar outro IP ao PC: confirmar o IP do broker na câmara em cada sessão. Password do broker simples (protótipo): a proteção depende da password do hotspot e da firewall só para a rede local |
 
 ## Divisão do trabalho
 
@@ -172,13 +172,13 @@ São o "contrato" entre as partes: com elas definidas, cada pessoa trabalha sem 
 | `smarttable/alertas` | B (regras) | A (dashboard) | `{"mesa":1,"tipo":"sem_atendimento"}` |
 | `GET /capture` | A (firmware) | C (visão) | Imagem JPEG 640x480 |
 
-### Hardware: duas placas
+### Hardware: uma placa
 
-O grupo tem duas placas ESP32. Falta confirmar o tipo da segunda, que decide a distribuição:
+O grupo trabalha só com uma ESP32-CAM (confirmado a 2026-12-09; não há segunda placa).
 
-- A Pessoa A fica sempre com a ESP32-CAM principal.
-- Se a segunda for um ESP32 normal (sem câmara): fica com a Pessoa B, como "nó da mesa" com o botão "atendido", ligado por MQTT.
-- Se a segunda for outra ESP32-CAM: fica com a Pessoa C, montada fixa na mesa de teste; B usa-a para testar o MQTT no firmware.
+- A Pessoa A é responsável pela placa e pelo firmware.
+- O MQTT (Pessoa B) e o botão "atendido" entram no mesmo firmware, por Pull Request. O botão fica num pino livre da ESP32-CAM, a escolher entre A e B com a placa à frente (há poucos pinos livres e alguns afetam o arranque).
+- A Pessoa C usa a mesma câmara, pelo `/capture`.
 
 ## GitHub
 
@@ -213,7 +213,7 @@ smarttable-ai/
 
 - [x] Todos: criar o repositório privado, convidar os outros dois e combinar `docs/interfaces.md`
 - [x] A: Tarefa 1.3 (firmware próprio) e enviá-la para `firmware/`
-- [ ] B: instalar o Mosquitto no PC e testar publicar e subscrever com `mosquitto_pub` e `mosquitto_sub`
+- [x] B: instalar o Mosquitto no PC e testar publicar e subscrever com `mosquitto_pub` e `mosquitto_sub`
 - [x] C: instalar Python e Ultralytics, montar a mesa de teste e correr o YOLO sobre as primeiras imagens do `/capture`
 
 ## Tarefas por pessoa
@@ -241,11 +241,11 @@ Relatório: secções sobre WebServer, EEPROM e dashboard.
 
 Fase 2: MQTT (requisito MQTT)
 
-- [ ] Instalar o Mosquitto no PC e testar publicar e subscrever entre duas janelas.
-- [ ] Configurar autenticação (utilizador e password) e o listener de WebSockets para o dashboard.
-- [ ] Abrir as portas do Mosquitto na firewall do Windows e confirmar acesso a partir de outro dispositivo do hotspot.
+- [x] Instalar o Mosquitto no PC e testar publicar e subscrever entre duas janelas.
+- [x] Configurar autenticação (utilizador e password) e o listener de WebSockets para o dashboard.
+- [x] Abrir as portas do Mosquitto na firewall do Windows e confirmar acesso a partir de outro dispositivo do hotspot.
 - [ ] MQTT no firmware da câmara (PubSubClient), num ramo próprio: heartbeat a cada 10 s em `smarttable/cam/1/status` e reconexão automática. Entra no firmware da A por Pull Request. Critério: heartbeat chega; reconecta em menos de 30 s após reiniciar o broker.
-- [ ] Botão "atendido" no segundo ESP32 (se for normal) ou num pino livre da câmara (a confirmar): publica em `smarttable/mesa/1/atendido`, com proteção contra ressaltos. Critério: um toque gera exatamente uma mensagem.
+- [ ] Botão "atendido" num pino livre da ESP32-CAM (a combinar com a Pessoa A; não há segunda placa): publica em `smarttable/mesa/1/atendido`, com proteção contra ressaltos. Critério: um toque gera exatamente uma mensagem.
 
 Fase 5: Regras
 
@@ -296,3 +296,4 @@ Uma linha por avanço, a mais recente no fim.
 | 2026-11-29 | Pessoa A | Tarefa 1.3: firmware próprio com `/`, `/capture` e `/status`; orientação e `secrets.h` | 3 páginas OK; teste de 2 min: 92/92 (100%); mediana 226 ms, máx. 12,6 s (pausas isoladas por investigar); RSSI -26 dBm |
 | 2026-12-07 | Pessoas A e C | Visão com várias mesas: IDs no `zonas.json`, histerese por mesa, atribuição pela base da caixa | Teste qualitativo com 2 mesas: 4/4 situações corretas (1–3 pessoas, mesas coladas, pessoa meio tapada) |
 | 2026-12-08 | Pessoa A | Tarefa 1.4: configuração na EEPROM (Wi-Fi, broker, ID da câmara, orientação), comandos série e Wi-Fi com limite de 30 s | 10/10 cortes de alimentação mantêm cam_id=7; save sem alterações não escreve; vflip lido da EEPROM; recuperação de SSID errado pela série; arranque com carregador sem RST. Com a base USB ligada ao PC, o arranque precisa de RST (modo de programação) |
+| 2026-12-09 | Pessoa B | Broker Mosquitto 2.1.4 com autenticação (sem acesso anónimo), portas 1883 (MQTT) e 9001 (WebSockets), firewall só para a rede local; configuração em `backend/mosquitto/` | Ligação anónima e password errada recusadas (`not authorised`); iPhone no hotspot recebeu as mensagens publicadas no PC pelas portas 1883 e 9001 |
