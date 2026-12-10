@@ -248,12 +248,12 @@ Fase 2: MQTT (requisito MQTT)
 
 Fase 5: Regras
 
-- [ ] Programa em Python (paho-mqtt) com o estado de cada mesa (livre, ocupada, publicado com retain) e o alerta `camara_offline`/`camara_online` (30 s sem heartbeat). Ver `backend/README.md`.
-- [ ] Testar as regras com mensagens falsas enviadas por `mosquitto_pub`, sem depender da visão. Critério: cada regra dispara no cenário certo e não dispara fora dele.
+- [x] Programa em Python (paho-mqtt) com o estado de cada mesa (livre, ocupada, publicado com retain) e o alerta `camara_offline`/`camara_online` (30 s sem heartbeat). Ver `backend/README.md`.
+- [x] Testar as regras com mensagens falsas enviadas por `mosquitto_pub`, sem depender da visão. Critério: cada regra dispara no cenário certo e não dispara fora dele.
 
 Fase 6: Backend
 
-- [ ] FastAPI + SQLite: guardar os eventos e devolver o histórico por API. Critério: os eventos persistem após reiniciar; nenhuma imagem gravada.
+- [x] FastAPI + SQLite: guardar os eventos e devolver o histórico por API. Critério: os eventos persistem após reiniciar; nenhuma imagem gravada.
 
 Relatório: secções sobre MQTT, regras e backend.
 
@@ -296,3 +296,5 @@ Uma linha por avanço, a mais recente no fim.
 | 2026-12-07 | Pessoas A e C | Visão com várias mesas: IDs no `zonas.json`, histerese por mesa, atribuição pela base da caixa | Teste qualitativo com 2 mesas: 4/4 situações corretas (1–3 pessoas, mesas coladas, pessoa meio tapada) |
 | 2026-12-08 | Pessoa A | Tarefa 1.4: configuração na EEPROM (Wi-Fi, broker, ID da câmara, orientação), comandos série e Wi-Fi com limite de 30 s | 10/10 cortes de alimentação mantêm cam_id=7; save sem alterações não escreve; vflip lido da EEPROM; recuperação de SSID errado pela série; arranque com carregador sem RST. Com a base USB ligada ao PC, o arranque precisa de RST (modo de programação) |
 | 2026-12-09 | Pessoa B | Broker Mosquitto 2.1.4 com autenticação (sem acesso anónimo), portas 1883 (MQTT) e 9001 (WebSockets), firewall só para a rede local; configuração em `backend/mosquitto/` | Ligação anónima e password errada recusadas (`not authorised`); iPhone no hotspot recebeu as mensagens publicadas no PC pelas portas 1883 e 9001 |
+| 2026-12-09 | Pessoa B | Regras: estado livre/ocupada com retain, alertas `camara_offline`/`camara_online`, republicação do estado após reinício do broker | 20/20 testes da lógica; 9/9 cenários com `mosquitto_pub`; reconexão ao broker em ~5 s |
+| 2026-12-09 | Pessoa B | Histórico: as regras gravam os eventos em SQLite; API FastAPI só de leitura (`/mesas`, `/eventos`, `/mesas/{id}/ocupacoes`), porta 8000 aberta na firewall só para a rede local | 32/32 testes; 8/8 cenários; eventos persistem após reiniciar as regras e a API; republicação após reinício do broker não cria eventos; nenhuma imagem gravada |

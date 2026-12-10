@@ -1,6 +1,6 @@
 # Backend (Pessoa B)
 
-Broker MQTT, regras (máquina de estados da mesa) e FastAPI + SQLite. Ver `docs/PLANO.md`, Fases 2, 5 e 6.
+Broker MQTT, regras (estado das mesas e alertas) e histórico (FastAPI + SQLite). Ver `docs/PLANO.md`, Fases 2, 5 e 6.
 
 ## Broker Mosquitto
 
@@ -89,7 +89,7 @@ Estados da mesa: **livre** e **ocupada** (sem atendimento, decisão de 2026-12-0
 | Ficheiro | O que faz |
 | --- | --- |
 | `regras_logica.py` | Só a lógica, sem MQTT: recebe uma mensagem e devolve o que publicar |
-| `regras.py` | Liga a lógica ao broker: subscreve, publica e reconecta sozinho |
+| `regras.py` | Liga a lógica ao broker: subscreve, publica, reconecta sozinho e grava cada evento novo no histórico |
 | `tests/test_regras.py` | Testes da lógica, sem broker |
 
 | Entrada | Regra | Saída |
@@ -119,7 +119,7 @@ cd backend
 python regras.py
 ```
 
-Opções: `--cam-offline 30` (segundos sem heartbeat até ao alerta) e `--camaras 1` (IDs das câmaras a vigiar, separados por vírgulas). Ctrl+C para sair.
+Opções: `--cam-offline 30` (segundos sem heartbeat até ao alerta), `--camaras 1` (IDs das câmaras a vigiar, separados por vírgulas) e `--bd smarttable.db` (base de dados do histórico). Ctrl+C para sair.
 
 ### Testar
 
@@ -157,3 +157,74 @@ mosquitto_pub -u smarttable -P <password> -t smarttable/cam/1/status -m "{\"upti
 | 7 | Mesa 1 livre | `estado` `livre` |
 | 8 | Novo `mosquitto_sub` ao `estado` | Recebe logo o estado das duas mesas (retain) |
 | 9 | Reiniciar o broker | As regras religam sozinhas e republicam o estado das mesas |
+
+## Histórico (Fase 6)
+
+As regras gravam cada evento novo (mudança de estado de uma mesa ou alerta da câmara) em `backend/smarttable.db` (SQLite, fora do Git). A API em FastAPI só lê. **Nenhuma imagem é guardada**: só hora, mesa ou câmara e o valor.
+
+| Ficheiro | O que faz |
+| --- | --- |
+| `historico.py` | Base de dados: gravar eventos e consultas (estado atual, eventos, ocupações) |
+| `api.py` | API HTTP só de leitura, porta 8000 |
+| `tests/test_historico.py` | Testes da base de dados, sem broker nem servidor |
+
+O estado republicado depois de uma reconexão ao broker **não** é gravado (não é um evento novo).
+
+### Pedidos
+
+| Pedido | Resposta |
+| --- | --- |
+| `GET /mesas` | Estado atual de cada mesa: `[{"mesa":1,"estado":"ocupada","desde":1731770000}]` |
+| `GET /eventos?mesa=1&limite=50` | Últimos eventos, mais recentes primeiro (`mesa` opcional; `limite` de 1 a 1000, por defeito 50): `[{"id":5,"ts":...,"tipo":"estado","mesa":1,"cam":null,"valor":"livre"}]` |
+| `GET /mesas/{id}/ocupacoes?limite=50` | Períodos em que a mesa esteve ocupada, mais recentes primeiro: `[{"inicio":...,"fim":...,"duracao_s":600}]`; o período em curso tem `"fim": null` e a duração até agora |
+
+Erros: **404** se a mesa não tiver eventos; **422** se um parâmetro for inválido (mesa `0` ou `abc`, `limite` fora de 1..1000). Documentação interativa em `http://<IP_DO_PC>:8000/docs`.
+
+O CORS está aberto a qualquer origem (só pedidos GET), para o dashboard poder chamar a API a partir do tablet.
+
+### Firewall (uma vez, PowerShell como administrador)
+
+Para o tablet chegar à API:
+
+```powershell
+New-NetFirewallRule -DisplayName "SmartTable API 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress LocalSubnet -Action Allow -Profile Any
+```
+
+### Correr
+
+Com o `.venv` ativo (as regras e a API podem correr ao mesmo tempo sobre a mesma base de dados):
+
+```
+cd backend
+python api.py
+```
+
+Opções: `--porta 8000` e `--bd smarttable.db`. Ctrl+C para sair.
+
+### Testar
+
+Testes da base de dados (com os das regras):
+
+```
+cd backend
+python -m unittest discover -s tests -v
+```
+
+Com o broker, as regras e a API a correr, enviar mensagens falsas como na secção "Regras" e abrir no browser `http://127.0.0.1:8000/mesas`, `/eventos` e `/mesas/1/ocupacoes`.
+
+| # | Cenário | Esperado |
+| --- | --- | --- |
+| 1 | Mesa 1 ocupada, mesa 2 ocupada, mesa 1 livre | `/mesas`: mesa 1 livre, mesa 2 ocupada, com o `desde` certo |
+| 2 | `/eventos?mesa=1` | Só os eventos da mesa 1, mais recentes primeiro |
+| 3 | `/mesas/1/ocupacoes` | Um período fechado com a duração certa |
+| 4 | `/mesas/2/ocupacoes` | Um período em curso (`fim: null`) |
+| 5 | `/mesas/99/ocupacoes`, `/mesas/0/ocupacoes`, `/eventos?limite=5000` | 404, 422, 422 |
+| 6 | Reiniciar o broker | As regras republicam o estado; o n.º de eventos em `/eventos` não aumenta |
+| 7 | Parar e arrancar outra vez as regras e a API | `/mesas` e `/eventos` continuam iguais (os eventos persistem) |
+| 8 | Depois do 7, a visão volta a mandar "mesa 2 ocupada" | O `desde` da mesa 2 e o início da ocupação não mudam |
+
+### Limitações
+
+- Se as regras estiverem paradas, os eventos desse período perdem-se (a visão publica sem retain).
+- As durações usam a hora do PC onde corre a visão (o `ts` das mensagens).
+- A pasta do projeto está no OneDrive: se aparecer `database is locked`, pausar a sincronização ou usar `--bd` com um caminho fora do OneDrive (o mesmo nas regras e na API).
